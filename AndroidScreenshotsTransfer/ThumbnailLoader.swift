@@ -20,12 +20,8 @@ final class ThumbnailLoader {
         if let cached = memoryCache.object(forKey: key) { return cached }
         if let running = inFlight[file.id] { return await running.value }
 
-        let cacheDir = self.cacheDir
-        let maxPixel = self.maxPixel
         let task = Task {
-            let jpeg = await Task.detached(priority: .utility) {
-                await Self.makeJPEG(for: file, cacheDir: cacheDir, maxPixel: maxPixel)
-            }.value
+            let jpeg = await Self.makeJPEG(for: file, cacheDir: cacheDir, maxPixel: maxPixel)
             return jpeg.flatMap(NSImage.init(data:))
         }
         inFlight[file.id] = task
@@ -35,6 +31,8 @@ final class ThumbnailLoader {
         return image
     }
 
+    /// pull と縮小はメインスレッドを止めないよう、@concurrent で別スレッドに逃がす。
+    @concurrent
     private nonisolated static func makeJPEG(
         for file: MediaFile, cacheDir: URL, maxPixel: CGFloat
     ) async -> Data? {

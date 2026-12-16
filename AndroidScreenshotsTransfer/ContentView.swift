@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var store = DeviceStore()
+    @State private var store = DeviceStore()
 
     var body: some View {
         VStack(spacing: 0) {

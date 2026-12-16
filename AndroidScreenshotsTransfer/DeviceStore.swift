@@ -1,13 +1,14 @@
-import Combine
-import SwiftUI
+import Foundation
+import Observation
 
 /// 接続中の端末と、その端末上のファイル一覧を管理する。
 @MainActor
-final class DeviceStore: ObservableObject {
-    @Published private(set) var serial: String?
-    @Published private(set) var files: [MediaFile] = []
-    @Published private(set) var error: String?
-    @Published var kind: MediaKind = .screenshots {
+@Observable
+final class DeviceStore {
+    private(set) var serial: String?
+    private(set) var files: [MediaFile] = []
+    private(set) var error: String?
+    var kind: MediaKind = .screenshots {
         didSet {
             guard kind != oldValue else { return }
             files = []
@@ -15,9 +16,9 @@ final class DeviceStore: ObservableObject {
         }
     }
 
-    let thumbnails = ThumbnailLoader()
+    @ObservationIgnored let thumbnails = ThumbnailLoader()
 
-    private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     init() {
         refresh()
