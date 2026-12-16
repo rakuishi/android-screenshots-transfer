@@ -1,11 +1,12 @@
-import SwiftUI
 import Combine
+import SwiftUI
 
+/// 接続中の端末と、その端末上のファイル一覧を管理する。
 @MainActor
 final class DeviceStore: ObservableObject {
-    @Published var serial: String?
-    @Published var files: [ScreenshotFile] = []
-    @Published var error: String?
+    @Published private(set) var serial: String?
+    @Published private(set) var files: [MediaFile] = []
+    @Published private(set) var error: String?
     @Published var kind: MediaKind = .screenshots {
         didSet {
             guard kind != oldValue else { return }
@@ -14,59 +15,58 @@ final class DeviceStore: ObservableObject {
         }
     }
 
-    let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("adb-screenshots")
+    let thumbnails = ThumbnailLoader()
 
-    private let thumbnailCache = NSCache<NSString, NSImage>()
-    /// サムネイルの最大辺（pt 120 × Retina 想定）
-    private let thumbnailMaxPixel: CGFloat = 320
+    private var refreshTask: Task<Void, Never>?
 
     init() {
-        try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
         refresh()
     }
 
+    /// 端末と一覧を取り直す。実行中の取得があればキャンセルし、古い結果で上書きしない。
     func refresh() {
+        refreshTask?.cancel()
         let kind = self.kind
-        Task.detached {
+        refreshTask = Task {
             do {
-                let serial = try ADB.devices().first
-                let files = try serial.map { try ADB.listFiles(serial: $0, kind: kind) } ?? []
-                await MainActor.run {
-                    self.serial = serial; self.files = files; self.error = nil
+                let serial = try await ADB.devices().first
+                var files: [MediaFile] = []
+                if let serial {
+                    files = try await ADB.listFiles(serial: serial, kind: kind)
                 }
+                guard !Task.isCancelled else { return }
+                self.serial = serial
+                self.files = files
+                self.error = nil
             } catch {
-                await MainActor.run { self.error = error.localizedDescription }
+                guard !Task.isCancelled else { return }
+                // 端末が抜かれた場合などに、古い一覧を表示し続けない
+                self.serial = nil
+                self.files = []
+                self.error = error.localizedDescription
             }
         }
     }
 
-    /// メモリキャッシュ → ディスク（未取得なら pull）→ 縮小 の順に解決する。
-    func thumbnail(for file: ScreenshotFile) async -> NSImage? {
-        let key = file.id as NSString
-        if let cached = thumbnailCache.object(forKey: key) { return cached }
-
-        let cacheDir = self.cacheDir
-        let maxPixel = thumbnailMaxPixel
-        let jpeg = await Task.detached(priority: .utility) { () -> Data? in
-            let dest = cacheDir.appendingPathComponent(file.cacheFileName)
-            if !FileManager.default.fileExists(atPath: dest.path) {
+    /// ファイルを端末へ送り、すべて終わってから一覧を更新する。
+    func push(_ urls: [URL]) {
+        guard let serial else { return }
+        let pushDir = kind.pushDir
+        Task {
+            var failures: [String] = []
+            for url in urls {
                 do {
-                    try ADB.pull(serial: file.serial, remotePath: file.remotePath, to: dest)
+                    try await ADB.push(serial: serial, localURL: url, toDir: pushDir)
                 } catch {
-                    // 中断された pull が壊れたファイルとして残らないよう片付ける
-                    try? FileManager.default.removeItem(at: dest)
-                    return nil
+                    failures.append(error.localizedDescription)
                 }
             }
-            guard FileManager.default.fileExists(atPath: dest.path) else { return nil }
-            if file.isVideo {
-                return await Thumbnailer.downsampledVideoJPEG(at: dest, maxPixel: maxPixel)
+            refresh()
+            await refreshTask?.value
+            // refresh の成功でエラー表示が消えないよう、更新後に設定する
+            if !failures.isEmpty {
+                error = failures.joined(separator: "\n")
             }
-            return Thumbnailer.downsampledJPEG(at: dest, maxPixel: maxPixel)
-        }.value
-
-        guard let jpeg, let image = NSImage(data: jpeg) else { return nil }
-        thumbnailCache.setObject(image, forKey: key)
-        return image
+        }
     }
 }

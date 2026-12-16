@@ -1,10 +1,11 @@
 import Foundation
 
-nonisolated struct ADB {
+/// adb コマンドの薄いラッパー。
+nonisolated enum ADB {
     // 環境に合わせて調整
     static let path = "\(NSHomeDirectory())/Library/Android/sdk/platform-tools/adb"
 
-    struct Failure: Error, LocalizedError {
+    struct Failure: Error, LocalizedError, Sendable {
         let command: String
         let status: Int32
         let output: String
@@ -16,8 +17,20 @@ nonisolated struct ADB {
         }
     }
 
+    // MARK: - 実行
+
+    /// adb を実行して出力を返す。
+    /// 終了まで待つ処理は Swift Concurrency のスレッドを塞がないよう GCD 側で行う。
     @discardableResult
-    static func run(_ args: [String]) throws -> String {
+    static func run(_ args: [String]) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result { try runBlocking(args) })
+            }
+        }
+    }
+
+    private static func runBlocking(_ args: [String]) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
@@ -38,8 +51,10 @@ nonisolated struct ADB {
         return output
     }
 
-    static func devices() throws -> [String] {
-        try run(["devices"])
+    // MARK: - コマンド
+
+    static func devices() async throws -> [String] {
+        try await run(["devices"])
             .split(separator: "\n").dropFirst()   // 先頭行は "List of devices attached"
             .compactMap { line in
                 let parts = line.split(separator: "\t")
@@ -47,13 +62,13 @@ nonisolated struct ADB {
             }
     }
 
-    static func listFiles(serial: String, kind: MediaKind) throws -> [ScreenshotFile] {
-        var files: [ScreenshotFile] = []
+    static func listFiles(serial: String, kind: MediaKind) async throws -> [MediaFile] {
+        var files: [MediaFile] = []
         for dir in kind.remoteDirs {
             // 引数は端末側シェルに空白連結で渡るため、空白を含むパスはクォートが必要
             let out: String
             do {
-                out = try run(["-s", serial, "shell", "ls", "-1", "'\(dir)'"])
+                out = try await run(["-s", serial, "shell", "ls", "-1", "'\(dir)'"])
             } catch let failure as Failure where failure.output.contains("No such file") {
                 continue   // その端末に無いディレクトリ（機種差）
             }
@@ -61,17 +76,17 @@ nonisolated struct ADB {
             files += out.split(separator: "\n")
                 .map { String($0).trimmingCharacters(in: .whitespaces) }
                 .filter { kind.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
-                .map { ScreenshotFile(serial: serial, remotePath: "\(dir)/\($0)") }
+                .map { MediaFile(serial: serial, remotePath: "\(dir)/\($0)", kind: kind) }
         }
         // ファイル名がゼロ埋めタイムスタンプなので、名前降順 = 新しい順
         return files.sorted { $0.name > $1.name }
     }
 
-    static func pull(serial: String, remotePath: String, to localURL: URL) throws {
-        try run(["-s", serial, "pull", remotePath, localURL.path])
+    static func pull(_ file: MediaFile, to localURL: URL) async throws {
+        try await run(["-s", file.serial, "pull", file.remotePath, localURL.path])
     }
 
-    static func push(serial: String, localPath: String, toDir remoteDir: String) throws {
-        try run(["-s", serial, "push", localPath, remoteDir])
+    static func push(serial: String, localURL: URL, toDir remoteDir: String) async throws {
+        try await run(["-s", serial, "push", localURL.path, remoteDir])
     }
 }

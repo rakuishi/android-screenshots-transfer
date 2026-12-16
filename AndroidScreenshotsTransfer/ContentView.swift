@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ContentView: View {
     @StateObject private var store = DeviceStore()
@@ -34,22 +33,13 @@ struct ContentView: View {
                 .padding(.bottom, 8)
             }
 
-            ScreenshotGridView(store: store)
+            MediaGridView(files: store.files, thumbnails: store.thumbnails)
         }
         // Finder からのドロップイン → adb push
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            guard let serial = store.serial else { return false }
-            let pushDir = store.kind.pushDir
-            for p in providers {
-                _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    if let url {
-                        try? ADB.push(
-                            serial: serial, localPath: url.path,
-                            toDir: pushDir)
-                    }
-                }
-            }
-            store.refresh()
+        .dropDestination(for: URL.self) { urls, _ in
+            let fileURLs = urls.filter(\.isFileURL)
+            guard store.serial != nil, !fileURLs.isEmpty else { return false }
+            store.push(fileURLs)
             return true
         }
     }

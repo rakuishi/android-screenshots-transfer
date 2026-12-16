@@ -3,10 +3,11 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// サムネイルグリッド。キーボード操作と複数選択が標準で効くよう NSCollectionView を使う。
-struct ScreenshotGridView: NSViewRepresentable {
-    @ObservedObject var store: DeviceStore
+struct MediaGridView: NSViewRepresentable {
+    let files: [MediaFile]
+    let thumbnails: ThumbnailLoader
 
-    func makeCoordinator() -> Coordinator { Coordinator(store: store) }
+    func makeCoordinator() -> Coordinator { Coordinator(thumbnails: thumbnails) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let layout = NSCollectionViewFlowLayout()
@@ -39,10 +40,9 @@ struct ScreenshotGridView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
-        coordinator.store = store
         // 一覧が変わったときだけ再読み込みし、選択状態を保つ
-        if coordinator.files != store.files {
-            coordinator.files = store.files
+        if coordinator.files != files {
+            coordinator.files = files
             (scrollView.documentView as? NSCollectionView)?.reloadData()
         }
     }
@@ -52,13 +52,11 @@ struct ScreenshotGridView: NSViewRepresentable {
     final class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionViewDelegate,
         NSFilePromiseProviderDelegate
     {
-        var store: DeviceStore
-        var files: [ScreenshotFile] = []
+        let thumbnails: ThumbnailLoader
+        var files: [MediaFile] = []
         weak var collectionView: NSCollectionView?
 
-        nonisolated let promiseQueue = OperationQueue()
-
-        init(store: DeviceStore) { self.store = store }
+        init(thumbnails: ThumbnailLoader) { self.thumbnails = thumbnails }
 
         // MARK: DataSource
 
@@ -77,7 +75,7 @@ struct ScreenshotGridView: NSViewRepresentable {
                 collectionView.makeItem(
                     withIdentifier: ThumbnailCollectionItem.identifier,
                     for: indexPath) as! ThumbnailCollectionItem
-            item.configure(file: files[indexPath.item], store: store)
+            item.configure(file: files[indexPath.item], thumbnails: thumbnails)
             return item
         }
 
@@ -108,7 +106,7 @@ struct ScreenshotGridView: NSViewRepresentable {
             _ filePromiseProvider: NSFilePromiseProvider,
             fileNameForType fileType: String
         ) -> String {
-            (filePromiseProvider.userInfo as? ScreenshotFile)?.name ?? "screenshot"
+            (filePromiseProvider.userInfo as? MediaFile)?.name ?? "screenshot"
         }
 
         nonisolated func filePromiseProvider(
@@ -116,20 +114,20 @@ struct ScreenshotGridView: NSViewRepresentable {
             writePromiseTo url: URL,
             completionHandler: @escaping (Error?) -> Void
         ) {
-            guard let file = filePromiseProvider.userInfo as? ScreenshotFile else {
+            guard let file = filePromiseProvider.userInfo as? MediaFile else {
                 completionHandler(nil); return
             }
-            do {
-                // ドロップ先へフル解像度を直接 pull する
-                try ADB.pull(serial: file.serial, remotePath: file.remotePath, to: url)
-                completionHandler(nil)
-            } catch {
-                completionHandler(error)
+            // completionHandler はどのスレッドから呼んでもよい
+            nonisolated(unsafe) let completion = completionHandler
+            Task {
+                do {
+                    // ドロップ先へフル解像度を直接 pull する
+                    try await ADB.pull(file, to: url)
+                    completion(nil)
+                } catch {
+                    completion(error)
+                }
             }
-        }
-
-        nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
-            promiseQueue
         }
     }
 }
@@ -143,7 +141,7 @@ final class ThumbnailCollectionItem: NSCollectionViewItem {
     private let playBadge = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private var loadTask: Task<Void, Never>?
-    private var file: ScreenshotFile?
+    private var file: MediaFile?
 
     override func loadView() {
         let container = NSView()
@@ -187,7 +185,7 @@ final class ThumbnailCollectionItem: NSCollectionViewItem {
         ])
     }
 
-    func configure(file: ScreenshotFile, store: DeviceStore) {
+    func configure(file: MediaFile, thumbnails: ThumbnailLoader) {
         self.file = file
         nameLabel.stringValue = file.name
         thumbnailView.image = NSImage(
@@ -198,7 +196,7 @@ final class ThumbnailCollectionItem: NSCollectionViewItem {
         let id = file.id
         loadTask?.cancel()
         loadTask = Task { [weak self] in
-            let image = await store.thumbnail(for: file)
+            let image = await thumbnails.thumbnail(for: file)
             // セルが別ファイルに再利用されていたら捨てる
             guard let self, self.file?.id == id else { return }
             self.thumbnailView.image = image
