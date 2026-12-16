@@ -1,10 +1,18 @@
 import Foundation
 
-nonisolated enum MediaKind: String, CaseIterable, Identifiable, Sendable {
-    case screenshots = "スクリーンショット"
-    case movies = "動画"
+nonisolated enum MediaKind: CaseIterable, Identifiable, Sendable {
+    case screenshots
+    case movies
 
     var id: Self { self }
+
+    /// ツールバーのタイトルと切り替えスイッチに出す名前
+    var title: String {
+        switch self {
+        case .screenshots: return "Screenshots"
+        case .movies: return "Movies"
+        }
+    }
 
     /// 候補ディレクトリ。存在するものをすべて一覧する。
     var remoteDirs: [String] {
