@@ -4,7 +4,7 @@ Android 端末のスクリーンショットと画面録画をサムネイル一
 
 ## 動作条件
 
-- macOS 15.7 以降 / Xcode 26 以降
+- macOS 15.7 以降 / Xcode 27 以降（プロジェクトファイルが JSON 形式のため）
 - Android SDK Platform Tools（`adb`）と、端末側の USB デバッグ有効化
 
 `adb` のパスは [ADB.swift](AndroidScreenshotsTransfer/ADB.swift) で `~/Library/Android/sdk/platform-tools/adb` に決め打ちしている。別の場所に入れている場合は書き換える。
