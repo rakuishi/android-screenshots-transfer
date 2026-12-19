@@ -9,22 +9,13 @@ Android 端末のスクリーンショットと画面録画をサムネイル一
 
 `adb` のパスは [ADB.swift](AndroidScreenshotsTransfer/ADB.swift) で `~/Library/Android/sdk/platform-tools/adb` に決め打ちしている。別の場所に入れている場合は書き換える。
 
-## scripts
+## コマンド
 
-### `build-app.sh`
-
-Release ビルドして `.app` を取り出し、Finder で開く。
+`make` だけを実行すると一覧が出る。
 
 ```bash
-./scripts/build-app.sh                # デスクトップに保存
-./scripts/build-app.sh /Applications  # 保存先を指定
-```
-
-### `lint.sh`
-
-Xcode 同梱の swift-format で整形とチェックを行う。
-
-```bash
-./scripts/lint.sh          # チェックのみ
-./scripts/lint.sh --fix    # 整形してからチェック
+make build                    # Release ビルドして .app を build/ に取り出し、Finder で開く
+make build DEST=/Applications # 保存先を指定
+make lint                     # swift-format でチェック（Xcode 同梱、ルールは .swift-format）
+make format                   # swift-format で整形
 ```
