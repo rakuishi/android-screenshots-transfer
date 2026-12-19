@@ -1,17 +1,17 @@
 # Android Screenshots Transfer
 
-Android 端末のスクリーンショットと画面録画をサムネイル一覧で確認し、Finder へドラッグ＆ドロップで取り出す macOS アプリ。内部では `adb` を呼んでいるだけで、端末に専用アプリは不要。
+Android 端末のスクリーンショットと画面録画をサムネイル一覧で確認し、Finder へドラッグ＆ドロップで取り出せる macOS アプリです。内部では `adb` を呼んでいるだけなので、端末に専用アプリは必要ありません。
 
 ## 動作条件
 
 - macOS 15.7 以降 / Xcode 27 以降（プロジェクトファイルが JSON 形式のため）
 - Android SDK Platform Tools（`adb`）と、端末側の USB デバッグ有効化
 
-`adb` のパスは [ADB.swift](AndroidScreenshotsTransfer/ADB.swift) で `~/Library/Android/sdk/platform-tools/adb` に決め打ちしている。別の場所に入れている場合は書き換える。
+`adb` のパスは [ADB.swift](AndroidScreenshotsTransfer/ADB.swift) で `~/Library/Android/sdk/platform-tools/adb` に決め打ちしています。別の場所に入れている場合は書き換えてください。
 
 ## コマンド
 
-`make` だけを実行すると一覧が出る。
+`make` だけを実行すると一覧が表示されます。
 
 ```bash
 make build                    # Release ビルドして .app を build/ に取り出し、Finder で開く
