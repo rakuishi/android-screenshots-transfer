@@ -16,6 +16,8 @@ Android 端末のスクリーンショットと画面録画をサムネイル一
 ```bash
 make build                    # Release ビルドして .app を build/ に取り出し、Finder で開く
 make build DEST=/Applications # 保存先を指定
+make install                  # Release ビルドして /Applications に入れ、起動（起動中なら先に終了）
+make quit                     # 起動中のアプリを終了
 make lint                     # swift-format でチェック（Xcode 同梱、ルールは .swift-format）
 make format                   # swift-format で整形
 ```
