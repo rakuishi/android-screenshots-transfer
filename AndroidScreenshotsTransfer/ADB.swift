@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// adb コマンドの薄いラッパー。
 nonisolated enum ADB {
@@ -42,6 +43,10 @@ nonisolated enum ADB {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         let output = String(data: data, encoding: .utf8) ?? ""
+        // adb サーバーが動いていないと、最初のコマンドがサーバーを立ち上げてこう出力する
+        if output.contains("daemon started successfully") {
+            startedServer.withLock { $0 = true }
+        }
         guard process.terminationStatus == 0 else {
             throw Failure(
                 command: args.joined(separator: " "),
@@ -49,6 +54,19 @@ nonisolated enum ADB {
                 output: output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return output
+    }
+
+    // MARK: - サーバー
+
+    /// このアプリが adb サーバーを立ち上げたか。
+    /// サーバーはアプリ終了後も常駐するが、Android Studio などと共有されるため、
+    /// 自分で立ち上げたときだけ終了時に止める
+    private static let startedServer = Mutex(false)
+
+    /// アプリ終了時に呼ぶ。このアプリが立ち上げた adb サーバーなら止める（終了処理中なので同期で待つ）
+    static func stopServerIfStartedByApp() {
+        guard startedServer.withLock({ $0 }) else { return }
+        _ = try? runBlocking(["kill-server"])
     }
 
     // MARK: - コマンド
