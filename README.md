@@ -1,4 +1,4 @@
-# Android Screenshots Transfer
+# <img src=".github/icon.png" width="40" height="40" alt="" align="top"> Android Screenshots Transfer
 
 Android 端末のスクリーンショットと画面録画をサムネイル一覧で確認し、Finder へドラッグ＆ドロップで取り出せる macOS アプリです。内部では `adb` を呼んでいるだけなので、端末に専用アプリは必要ありません。
 
@@ -21,3 +21,7 @@ make quit                     # 起動中のアプリを終了
 make lint                     # swift-format でチェック（Xcode 同梱、ルールは .swift-format）
 make format                   # swift-format で整形
 ```
+
+## アイコンについて
+
+Android ロボットは、Google が作成および提供している作品から複製または変更したものであり、[クリエイティブ・コモンズ 表示 3.0 ライセンス](https://creativecommons.org/licenses/by/3.0/deed.ja)に記載された条件に従って使用しています。
