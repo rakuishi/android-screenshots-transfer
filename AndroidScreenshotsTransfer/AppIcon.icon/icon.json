@@ -4,6 +4,26 @@
   },
   "groups" : [
     {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "glass" : false,
+          "image-name" : "grid.svg",
+          "name" : "grid"
+        }
+      ],
+      "opacity" : 0.2,
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
+    },
+    {
       "blend-mode" : "normal",
       "blur-material" : null,
       "hidden" : false,
